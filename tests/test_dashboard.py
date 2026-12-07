@@ -44,6 +44,29 @@ class TestDashboardBundled:
         assert response.headers["content-type"].startswith("text/html")
         assert "<!doctype html>" in response.text[:200].lower()
 
+    @pytest.mark.parametrize(
+        ("router_prefix", "include_prefix", "root_path"),
+        [
+            ("", "", ""),
+            ("", "/currect/route", ""),
+            ("/crons", "/currect/route", ""),
+            ("", "/currect/route", "/proxy"),
+        ],
+    )
+    def test_dashboard_uses_its_mount_path(self, router_prefix, include_prefix, root_path):
+        app = FastAPI(root_path=root_path)
+        Crons(app)
+        app.include_router(get_cron_router(prefix=router_prefix), prefix=include_prefix)
+        client = TestClient(app)
+        response = client.get(f"{root_path}{include_prefix}{router_prefix}/dashboard")
+
+        assert response.status_code == 200
+        assert "window.location.origin + window.location.pathname.replace" in response.text
+        assert "P2=window.fastapiCronsApiUrl" in response.text
+        assert 'localStorage.getItem("apiUrl:"+P2)' in response.text
+        assert "http://0.0.0.0:8080/api" not in response.text
+        assert "http://localhost:8080/api" not in response.text
+
 
 class TestDashboardMissing:
     """A build without package data must fail loudly, not silently 500."""
